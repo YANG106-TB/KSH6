@@ -1,0 +1,66 @@
+name: Convert HSK6 audio to Opus 12 kbps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "AUDIO HSK6-GT01/**"
+      - "AUDIO HSK6-GT02/**"
+      - ".github/workflows/convert-opus-12.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hsk6-opus-conversion
+  cancel-in-progress: false
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check FFmpeg
+        run: ffmpeg -version
+
+      - name: Convert all 40 lessons to mono Opus 12 kbps
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p AUDIO-OPUS-12
+          count=0
+          while IFS= read -r -d '' src; do
+            name="$(basename "${src%.*}")"
+            out="AUDIO-OPUS-12/${name}.opus"
+            echo "Converting: $src"
+            ffmpeg -hide_banner -loglevel error -y -i "$src" \
+              -map_metadata -1 -vn -ac 1 -ar 24000 \
+              -c:a libopus -b:a 12k -vbr on -compression_level 10 \
+              -application voip "$out"
+            test -s "$out"
+            count=$((count + 1))
+          done < <(find "AUDIO HSK6-GT01" "AUDIO HSK6-GT02" -type f -iname '*.mp3' -print0 | sort -z)
+          echo "Converted $count MP3 files."
+          if [ "$count" -ne 40 ]; then
+            echo "Expected exactly 40 source MP3 files; found $count."
+            exit 1
+          fi
+
+      - name: Commit compressed audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add AUDIO-OPUS-12
+          if git diff --cached --quiet; then
+            echo "No compressed audio changes to commit."
+          else
+            git commit -m "Add 40 HSK6 lessons encoded as Opus 12 kbps"
+            git push
+          fi

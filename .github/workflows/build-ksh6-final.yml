@@ -1,0 +1,144 @@
+name: Build KSH6 single HTML
+
+on:
+  push:
+    branches: [ksh6-final-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ksh6-final-build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate standalone HTML
+        run: |
+          python - <<'PY'
+          import json, re, pathlib, urllib.request
+
+          root = pathlib.Path(".")
+          source = (root / "1.html").read_text(encoding="utf-8")
+
+          def extract(text, marker, opener):
+              p = text.index(marker) + len(marker)
+              while text[p].isspace(): p += 1
+              closer = "]" if opener == "[" else "}"
+              depth, quote, escaped = 0, None, False
+              for i in range(p, len(text)):
+                  ch = text[i]
+                  if quote:
+                      if escaped: escaped = False
+                      elif ch == "\\": escaped = True
+                      elif ch == quote: quote = None
+                      continue
+                  if ch in ("'", '"'): quote = ch
+                  elif ch == opener: depth += 1
+                  elif ch == closer:
+                      depth -= 1
+                      if depth == 0: return text[p:i+1]
+              raise ValueError("Cannot parse " + marker)
+
+          old = json.loads(extract(source, "const LESSONS =", "["))
+          dictionary = extract(source, "const LOCAL_DICT =", "{")
+
+          def cues(path):
+              raw = path.read_text(encoding="utf-8-sig")
+              result = []
+              for block in re.split(r"\r?\n\s*\r?\n", raw.strip()):
+                  lines = [x.strip() for x in block.splitlines() if x.strip()]
+                  lines = [x for x in lines if not re.fullmatch(r"\d+", x)]
+                  lines = [x for x in lines if not re.match(r"\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->", x)]
+                  if lines: result.append(" ".join(lines))
+              return result
+
+          files = sorted(list((root/"AUDIO HSK6-GT01").glob("*.srt")) + list((root/"AUDIO HSK6-GT02").glob("*.srt")), key=lambda p:int(re.search(r"(\d+)",p.name).group(1)))
+          if len(files) != 40: raise RuntimeError("Expected 40 SRT files; found " + str(len(files)))
+          lessons = []
+          for i, path in enumerate(files):
+              raw = cues(path)
+              title, body, warnings, previous = "", [], [], None
+              for cue in raw:
+                  if not title and re.match(r"第[一二三四五六七八九十\d]+课", cue):
+                      title = re.sub(r"^第[一二三四五六七八九十\d]+课\s*", "", cue).strip()
+                      continue
+                  if cue == "课文" or cue.startswith("课文 "):
+                      if not title and cue.startswith("课文 "): title = cue[3:].strip()
+                      continue
+                  if cue == previous: warnings.append("Phụ đề lặp liên tiếp: " + cue)
+                  if re.search(r"[A-Za-z]", cue): warnings.append("Có ký tự Latin cần kiểm tra: " + cue)
+                  body.append(cue); previous = cue
+              parts, last_latin = [], False
+              for cue in body:
+                  latin = bool(re.search(r"[A-Za-z]", cue))
+                  if parts and (latin or last_latin): parts.append(" ")
+                  parts.append(cue); last_latin = latin
+              zh = "".join(parts).strip()
+              if not re.search(r"[。！？.!?]", zh): warnings.append("SRT ít dấu câu; giữ nguyên, chưa tự ý thêm dấu.")
+              lessons.append({"num":i+1,"title":title or old[i].get("title","Bài "+str(i+1)),"zh":zh,"source":path.as_posix(),"cues":len(body),"warnings":warnings})
+
+          def get(url):
+              try:
+                  req=urllib.request.Request(url,headers={"User-Agent":"KSH6-builder"})
+                  return urllib.request.urlopen(req,timeout=30).read().decode("utf-8")
+              except Exception as e:
+                  print("Library download failed:",e); return ""
+
+          pinyin_lib=get("https://cdn.jsdelivr.net/npm/pinyin-pro@3.19.6/dist/index.js").replace("</script","<\\/script")
+          opencc_lib=get("https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.min.js").replace("</script","<\\/script")
+          data=json.dumps(lessons,ensure_ascii=False).replace("</","<\\/")
+
+          page = r'''<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>KSH6 · 40 bài đọc</title><style>
+          :root{--paper:#f3ecdf;--panel:#fffaf1;--ink:#30251e;--muted:#78695b;--line:#dfd1bd;--red:#963e31;--soft:#f4e5dc;--scale:1;--domino:1.8s}
+          *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 Georgia,serif}button,input,select{font:inherit}button{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 11px;color:var(--ink);cursor:pointer}button.active,button:hover{border-color:var(--red);color:var(--red)}button.primary{background:var(--red);color:white;border-color:var(--red)}.zh{font-family:"DFKai-SB","Adobe Kaiti Std R","Adobe Kaiti Std","KaiTi","STKaiti","BiauKai",serif}.top{position:sticky;top:0;background:#fffaf1ed;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;z-index:5}.brand{color:var(--red);font-size:1.2rem;font-weight:bold}.layout{max-width:1300px;margin:18px auto;padding:0 14px 80px;display:grid;grid-template-columns:250px 1fr;gap:15px}aside,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}aside{position:sticky;top:70px;height:calc(100vh - 90px);overflow:auto}.lesson-list{display:grid;gap:4px;margin-top:10px}.lesson-btn{width:100%;text-align:left;background:transparent;border-color:transparent}.lesson-btn.active{background:var(--soft);border-color:#d9b6a6}.main{min-width:0}.cover{text-align:center;padding:55px 15px}.cover h1{color:var(--red);font-size:2.7rem}.muted{color:var(--muted)}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.reading{font-size:calc(1.55rem * var(--scale));line-height:1.95;letter-spacing:.01em;padding:14px 4px;cursor:pointer;overflow-wrap:anywhere}.reading p{margin:0;text-indent:2em}.hanzi{display:inline-block;animation:domino var(--domino) ease-in-out infinite;animation-delay:calc(var(--d)*38ms);transform-origin:50% 85%;will-change:transform,opacity}@keyframes domino{0%,78%,100%{transform:translateY(0);opacity:1}9%{transform:translateY(-2px);opacity:.95}20%{transform:translateY(0);opacity:1}}.reading.paused .hanzi{animation-play-state:paused}.sub{border-top:1px solid var(--line);margin-top:15px;padding-top:12px}.sub h3{font-size:1rem;color:var(--red);margin:0 0 7px}.notice,.warn{padding:10px 12px;background:#f8f0e4;border-left:3px solid #b58a4b;border-radius:5px;font-size:.9rem;margin:8px 0}.warn{background:#fff0e8;border-color:#b85b38}.dict{display:none;border:1px solid var(--red);border-radius:12px;padding:14px;margin-top:14px;background:#fffdf8}.dict.open{display:block}.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}.field{padding:8px;background:#f8f3ea;border-radius:7px}.field small{display:block;color:var(--muted)}.mobile{display:none}.footer{display:flex;justify-content:space-between;gap:7px;margin-top:20px}.hidden{display:none!important}
+          @media(max-width:800px){.layout{grid-template-columns:1fr}aside{display:none}.mobile{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:8;justify-content:space-around;background:var(--panel);border-top:1px solid var(--line);padding:7px 4px calc(7px + env(safe-area-inset-bottom))}.mobile button{border:0;background:transparent;font-size:.8rem}.reading{font-size:calc(1.35rem * var(--scale))}}@media(max-width:520px){.fields{grid-template-columns:1fr}.top{position:relative}}
+          @media(prefers-reduced-motion:reduce){.hanzi{animation:none!important;will-change:auto}}
+          </style></head><body>
+          <header class="top"><div class="brand zh">漢語 · KSH6</div><div><button id="fontDown">A−</button> <button id="fontUp">A+</button> <button id="savedBtn">☆ Từ đã lưu</button></div></header>
+          <div class="layout"><aside><b class="muted">MỤC LỤC · 40 BÀI</b><input id="search" placeholder="Tìm bài..." style="width:100%;margin-top:10px"><div id="lessonList" class="lesson-list"></div></aside>
+          <main class="main"><section id="home" class="panel cover"><div class="muted">SỔ TAY ĐỌC HIỂU · HSK 6</div><h1 class="zh">漢語閱讀</h1><p>40 bài đọc · Giản thể / Phồn thể · Pinyin · Tra cứu chữ Hán</p><div class="notice">Nội dung bài đọc lấy trực tiếp từ 40 tệp SRT. Những đoạn nghi vấn được giữ lại và đánh dấu để kiểm tra.</div><button class="primary" id="start">Bắt đầu học</button></section>
+          <section id="lesson" class="panel hidden"><div class="muted" id="meta"></div><h2 class="zh" id="title"></h2><div class="toolbar"><button id="play" class="primary">▶ Chạy Domino</button><button id="pause">Ⅱ Tạm dừng</button><button id="restart">↻ Chạy lại</button><label>Tốc độ <select id="speed"><option value="gentle">Gentle</option><option value="medium">Medium</option><option value="vivid">Vivid</option></select></label><button id="pyToggle">Ẩn Pinyin</button><button id="viToggle">Hiện dịch</button><button id="tradToggle">简体 / 繁體</button></div><div class="notice">Chạm/click vùng văn bản: lần đầu tạm dừng, lần hai tiếp tục. Nhấp đúp hoặc nhấn giữ chữ để tra từ.</div><article id="reading" class="reading zh"></article><section id="pyPanel" class="sub"><h3>Pinyin</h3><div id="pyText"></div></section><section id="viPanel" class="sub hidden"><h3>Bản dịch tiếng Việt</h3><div class="notice">Bản dịch đồng bộ với văn bản SRT chưa được xác minh. Bản dịch cũ trong 1.html được giữ nguyên, không tự động ghép vào đây để tránh lệch nội dung.</div></section><section class="sub"><h3>Ghi chú kiểm tra SRT</h3><div id="warnings"></div></section>
+          <section id="dict" class="dict"><div style="display:flex;justify-content:space-between;align-items:center"><b>TRA CỨU</b><button id="closeDict">Đóng</button></div><div class="zh" id="dictChar" style="font-size:2.2rem;color:var(--red)"></div><div id="dictFields" class="fields"></div><div class="sub"><h3>Mẹo nhớ</h3><div id="tip"></div></div><div class="sub"><h3>Từ ghép và ví dụ hiện có</h3><div id="examples"></div></div><button id="save" class="primary">☆ Lưu từ</button></section>
+          <div class="footer"><button id="prev">← Bài trước</button><button id="toc">Mục lục</button><button id="next">Bài tiếp →</button></div></section>
+          <section id="saved" class="panel hidden"><h2>Từ vựng đã lưu</h2><div id="savedList"></div></section></main></div>
+          <nav class="mobile"><button id="mobileHome">⌂<br>Trang chủ</button><button id="mobileLessons">▤<br>Bài học</button><button id="mobileSaved">☆<br>Đã lưu</button></nav>
+          <script>__PINYIN__</script><script>__OPENCC__</script><script>
+          const LESSONS=__DATA__; const LOCAL_DICT=__DICT__; const $=id=>document.getElementById(id);
+          let current=1,paused=false,traditional=false,selected="",pyVisible=true,viVisible=false;
+          const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+          const simp=s=>{try{return window.OpenCC?OpenCC.Converter({from:"tw",to:"cn"})(s):s}catch(e){return s}};
+          const trad=s=>{try{return window.OpenCC?OpenCC.Converter({from:"cn",to:"tw"})(s):s}catch(e){return s}};
+          const py=s=>{try{return window.pinyinPro&&pinyinPro.pinyin?pinyinPro.pinyin(s,{toneType:"symbol"}):"Thư viện Pinyin chưa tải được"}catch(e){return "Chưa tạo được Pinyin"}};
+          function lesson(){return LESSONS[current-1]}
+          function list(q=""){const host=$("lessonList");q=q.toLowerCase();host.innerHTML=LESSONS.filter(x=>!q||String(x.num).includes(q)||x.title.toLowerCase().includes(q)).map(x=>'<button class="lesson-btn '+(x.num===current?'active':'')+'" data-n="'+x.num+'">Bài '+String(x.num).padStart(2,"0")+' · '+esc(x.title)+'</button>').join("");host.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>openLesson(+b.dataset.n))}
+          function paintText(text){const p=document.createElement("p");let i=0;for(const ch of [...text]){if(/[\u3400-\u9fff]/.test(ch)){const s=document.createElement("span");s.className="hanzi";s.textContent=ch;s.dataset.char=ch;s.style.setProperty("--d",i++%28);p.appendChild(s)}else p.appendChild(document.createTextNode(ch))}$("reading").replaceChildren(p);$("reading").classList.toggle("paused",paused)}
+          function render(){const x=lesson();$("meta").textContent="BÀI "+String(x.num).padStart(2,"0")+" / 40 · "+x.cues+" đoạn phụ đề";$("title").textContent=x.title;const text=traditional?trad(x.zh):simp(x.zh);paintText(text);$("pyText").textContent=py(text);$("pyPanel").classList.toggle("hidden",!pyVisible);$("viPanel").classList.toggle("hidden",!viVisible);$("pyToggle").textContent=pyVisible?"Ẩn Pinyin":"Hiện Pinyin";$("viToggle").textContent=viVisible?"Ẩn dịch":"Hiện dịch";$("warnings").innerHTML=x.warnings.length?x.warnings.map(w=>'<div class="warn">'+esc(w)+'</div>').join(""):'<div class="muted">Không phát hiện cảnh báo tự động; vẫn cần hiệu đính thủ công.</div>';paused=false;$("reading").classList.remove("paused");$("prev").disabled=current===1;$("next").disabled=current===40;list($("search").value)}
+          function openLesson(n){current=Math.max(1,Math.min(40,n));$("home").classList.add("hidden");$("saved").classList.add("hidden");$("lesson").classList.remove("hidden");render();window.scrollTo({top:0,behavior:"smooth"})}
+          function pauseToggle(){paused=!paused;$("reading").classList.toggle("paused",paused);$("play").textContent=paused?"▶ Tiếp tục":"▶ Chạy Domino"}
+          function lookup(raw){selected=raw;const s=simp(raw),t=trad(raw),entry=LOCAL_DICT[raw]||LOCAL_DICT[s]||LOCAL_DICT[[...s][0]];const fields=[["Giản thể",s],["Phồn thể",t],["Pinyin",py(s)],["Nghĩa",entry?entry.meaning:"Chưa có mục từ đã xác minh"],["Từ loại",entry?entry.pos:"Chưa có dữ liệu"],["Âm Hán Việt","Chưa có dữ liệu đã xác minh"]];$("dictChar").textContent=raw;$("dictFields").innerHTML=fields.map(f=>'<div class="field"><small>'+f[0]+'</small>'+esc(f[1])+'</div>').join("");$("tip").textContent=entry?entry.tip:"Chưa có mẹo nhớ được xác minh; không tự bịa nguồn gốc chữ.";const c=entry&&entry.compounds?entry.compounds.map(a=>'<p><b class="zh">'+esc(a.zh)+'</b> · '+esc(a.py)+' · '+esc(a.vi)+'</p>').join(""):"<p>Chưa có từ ghép đã xác minh.</p>";const e=entry&&entry.sentences?entry.sentences.map(a=>'<p><b class="zh">'+esc(a.zh)+'</b><br>'+esc(a.py)+'<br>'+esc(a.vi)+'</p>').join(""):"";$("examples").innerHTML=c+e;$("dict").classList.add("open")}
+          function showSaved(){let a=[];try{a=JSON.parse(localStorage.getItem("ksh6_saved")||"[]")}catch(e){}$("saved").classList.remove("hidden");$("home").classList.add("hidden");$("lesson").classList.add("hidden");$("savedList").innerHTML=a.length?a.map((v,i)=>'<p class="zh">'+esc(v)+' <button data-del="'+i+'">Bỏ lưu</button></p>').join(""):"<p>Chưa có từ đã lưu.</p>";$("savedList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{a.splice(+b.dataset.del,1);localStorage.setItem("ksh6_saved",JSON.stringify(a));showSaved()})}
+          $("start").onclick=()=>openLesson(1);$("prev").onclick=()=>openLesson(current-1);$("next").onclick=()=>openLesson(current+1);$("toc").onclick=()=>{$("lesson").classList.add("hidden");$("home").classList.remove("hidden")};$("play").onclick=()=>{paused=false;$("reading").classList.remove("paused");$("play").textContent="▶ Chạy Domino"};$("pause").onclick=()=>{paused=true;$("reading").classList.add("paused");$("play").textContent="▶ Tiếp tục"};$("restart").onclick=render;
+          $("reading").onclick=e=>{if(!e.target.closest(".hanzi"))pauseToggle()};$("reading").ondblclick=e=>{const el=e.target.closest(".hanzi");if(el)lookup(el.dataset.char)};
+          let timer=null;$("reading").addEventListener("pointerdown",e=>{const el=e.target.closest(".hanzi");if(el)timer=setTimeout(()=>lookup(el.dataset.char),550)});["pointerup","pointercancel","pointerleave"].forEach(ev=>$("reading").addEventListener(ev,()=>{if(timer){clearTimeout(timer);timer=null}}));
+          $("pyToggle").onclick=()=>{pyVisible=!pyVisible;render()};$("viToggle").onclick=()=>{viVisible=!viVisible;$("viPanel").classList.toggle("hidden",!viVisible)};$("tradToggle").onclick=()=>{traditional=!traditional;render()};$("closeDict").onclick=()=>$("dict").classList.remove("open");$("save").onclick=()=>{if(!selected)return;let a=[];try{a=JSON.parse(localStorage.getItem("ksh6_saved")||"[]")}catch(e){}if(!a.includes(selected))a.push(selected);localStorage.setItem("ksh6_saved",JSON.stringify(a));$("save").textContent="✓ Đã lưu"};
+          $("fontDown").onclick=()=>document.documentElement.style.setProperty("--scale",Math.max(.8,parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scale"))-.1));$("fontUp").onclick=()=>document.documentElement.style.setProperty("--scale",Math.min(1.8,parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scale"))+.1));$("speed").onchange=e=>document.documentElement.style.setProperty("--domino",e.target.value==="gentle"?"1.8s":e.target.value==="medium"?"1.2s":".8s");$("search").oninput=e=>list(e.target.value);$("savedBtn").onclick=showSaved;$("mobileHome").onclick=()=>$("home").classList.remove("hidden");$("mobileLessons").onclick=()=>openLesson(1);$("mobileSaved").onclick=showSaved;list();
+          </script></body></html>'''
+          page=page.replace("__DATA__",data).replace("__DICT__",dictionary).replace("__PINYIN__",pinyin_lib).replace("__OPENCC__",opencc_lib)
+          pathlib.Path("KSH6-Final.html").write_text(page,encoding="utf-8")
+          print("Generated one HTML file with",len(lessons),"lessons.")
+          PY
+      - name: Commit generated file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add KSH6-Final.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Build KSH6 single-file edition"
+            git push origin ksh6-final-build
+          fi

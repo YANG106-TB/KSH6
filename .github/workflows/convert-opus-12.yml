@@ -25,8 +25,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Check FFmpeg
-        run: ffmpeg -version
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -version
 
       - name: Convert all 40 lessons to mono Opus 12 kbps
         shell: bash

@@ -373,61 +373,62 @@
       gap: 10px;
     }
 
-    /* THEME JADE EDITION */
+    /* CLASSIC BOOK EDITION */
     :root {
-      --bg: #f3f5ef;
-      --surface: #fffef9;
-      --text: #24352d;
-      --muted: #68796f;
-      --accent: #246b52;
-      --accent-soft: #e8f1eb;
-      --highlight-bg: #f5edc9;
-      --highlight-border: #c39a3b;
-      --border: #dce6dc;
+      --bg: #f3eee3;
+      --surface: #fffaf0;
+      --text: #33291f;
+      --muted: #756858;
+      --accent: #78352f;
+      --accent-soft: #efe3d6;
+      --highlight-bg: #f6edcf;
+      --highlight-border: #b38a45;
+      --border: #d9cbb7;
       --font-scale: 1;
     }
     body.dark {
-      --bg: #111d18;
-      --surface: #1b2a22;
-      --text: #e8eee8;
-      --muted: #a7b8ad;
-      --accent: #8fc5a5;
-      --accent-soft: #263d30;
-      --highlight-bg: #51451f;
-      --highlight-border: #d5b65d;
-      --border: #34483b;
+      --bg: #211d19;
+      --surface: #2b251f;
+      --text: #eee4d5;
+      --muted: #b9a994;
+      --accent: #d29a78;
+      --accent-soft: #3a2d27;
+      --highlight-bg: #4a3d27;
+      --highlight-border: #c5a15c;
+      --border: #514437;
     }
     body {
-      font-family: "Noto Sans", "Segoe UI", Arial, sans-serif;
-      line-height: 1.62;
-      background-image: radial-gradient(ellipse at top, rgba(36,107,82,.045), transparent 58%);
+      font-family: Georgia, "Times New Roman", serif;
+      line-height: 1.58;
+      background-image: radial-gradient(ellipse at top, rgba(120,53,47,.045), transparent 62%);
     }
-    .zh-font {
-      font-family: "DFKai-SB", "標楷體", "Adobe Kaiti Std R", "Adobe Kaiti Std", "KaiTi", "STKaiti", "BiauKai", "LXGW WenKai", "Noto Serif SC", serif;
+    /* Force the installed DFKai-SB font to take priority for Chinese text. */
+    .zh-font,
+    .zh-font * {
+      font-family: "DFKai-SB", "標楷體", "Adobe Kaiti Std R", "Adobe Kaiti Std", serif !important;
       letter-spacing: 0;
       font-weight: 400;
     }
-    .zh-lesson-text { line-height: 1.8; }
+    .zh-lesson-text { line-height: 1.72; }
     .topbar {
-      background: color-mix(in srgb, var(--surface) 94%, var(--accent) 6%);
+      background: var(--surface);
       border-bottom-color: var(--border);
-      box-shadow: 0 5px 22px rgba(24, 58, 42, .08);
+      box-shadow: 0 3px 14px rgba(65, 45, 30, .08);
       padding: 10px clamp(12px, 2vw, 26px);
     }
     button, select, .dict-bar input, .search-box {
-      border-radius: 10px;
-      transition: border-color .18s ease, background .18s ease, transform .18s ease, box-shadow .18s ease;
+      border-radius: 7px;
+      transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
     }
     button.primary {
-      box-shadow: 0 3px 9px rgba(36,107,82,.16);
+      box-shadow: 0 2px 6px rgba(92, 48, 37, .14);
     }
-    button:hover:not(:disabled) { transform: translateY(-1px); }
     .container { max-width: 1180px; margin-top: 24px; }
     .page {
       border-color: var(--border);
-      border-radius: 20px;
+      border-radius: 12px;
       padding: clamp(18px, 3vw, 38px);
-      box-shadow: 0 14px 42px rgba(29, 64, 45, .07);
+      box-shadow: 0 8px 26px rgba(65, 45, 30, .07);
     }
     .cover {
       min-height: min(68vh, 620px);
@@ -436,7 +437,7 @@
       align-items: center;
       justify-content: center;
       background:
-        radial-gradient(ellipse at 50% 0%, rgba(36,107,82,.10), transparent 58%),
+        radial-gradient(ellipse at 50% 0%, rgba(179,138,69,.10), transparent 58%),
         var(--surface);
     }
     .cover .badge {
@@ -451,30 +452,30 @@
     .toc-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr)); gap: 12px; }
     .toc-item {
       padding: 14px 16px;
-      border-radius: 14px;
+      border-radius: 9px;
       background: color-mix(in srgb, var(--bg) 70%, var(--surface));
     }
     .toc-item:hover {
-      box-shadow: 0 7px 18px rgba(36,107,82,.09);
+      box-shadow: 0 5px 14px rgba(92, 48, 37, .08);
     }
     .audio-bar {
       background: var(--accent-soft);
       border-color: var(--border);
-      border-radius: 14px;
+      border-radius: 9px;
       padding: 12px 14px;
     }
     .dict-card {
       border: 1px solid var(--accent);
-      border-radius: 18px;
+      border-radius: 12px;
     }
-    .dict-field, .stroke-box { border-radius: 13px; }
+    .dict-field, .stroke-box { border-radius: 8px; }
     .lesson-header h2 { letter-spacing: .01em; }
     @media (max-width: 700px) {
       .topbar { position: sticky; gap: 9px; }
       .nav-group, .tools-group, .dict-bar { width: 100%; }
       .dict-bar input { flex: 1; min-width: 0; }
       .container { margin-top: 12px; padding-inline: 10px; }
-      .page { border-radius: 15px; padding: 17px 14px; }
+      .page { border-radius: 10px; padding: 17px 14px; }
       .cover { min-height: 58vh; }
       .lesson-footer { flex-wrap: wrap; }
     }
@@ -508,7 +509,7 @@
     <section id="page-cover" class="page active cover">
       <div class="badge">EBOOK TƯƠNG TÁC HTML • 40 BÀI HỌC</div>
       <h1 class="zh-font">HSK6 40 BAI</h1>
-      <div class="subtitle">DFKai-SB &amp; Noto Sans • Hiệu ứng chạy chữ khi nghe • Tra từ Hán chi tiết</div>
+      <div class="subtitle">DFKai-SB • Bản sách cổ điển • Hiệu ứng chạy chữ khi nghe • Tra từ Hán chi tiết</div>
       <button type="button" id="btn-open-toc-cover" class="primary" style="padding: 12px 24px; font-size: 1rem;">
         Mở Mục lục 40 Bài →
       </button>
